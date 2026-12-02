@@ -51,9 +51,6 @@ var API = 'https://script.google.com/macros/s/AKfycbzXcWnyjSJoOt3DG43kW2-OJ79AkA
 var VIEW = (new URLSearchParams(location.search).get('v') || 'detalhe');
 if (['detalhe','cartas','conf'].indexOf(VIEW) < 0) VIEW = 'detalhe';
 var D = null, st = {q:'', base:'', sit:'', giro:'', faixa:'', sort:'valor', dir:-1, page:0, per:25};
-var QS = new URLSearchParams(location.search);
-['q','base','sit','giro','faixa'].forEach(function(k){ if(QS.get(k)) st[k]=QS.get(k); });
-var AUTO_EXPORT = QS.get('exportar')==='1';
 var brl = function(v){return v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
 var esc = function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 var mmaaaa = function(c){return c ? c.slice(5,7)+'/'+c.slice(0,4) : '';};
@@ -100,8 +97,7 @@ function renderDetalhe(){
     document.getElementById('per').addEventListener('change',function(e){st.per=+e.target.value;st.page=0;draw();});
     document.getElementById('prev').addEventListener('click',function(){st.page--;draw();});
     document.getElementById('next').addEventListener('click',function(){st.page++;draw();});
-    document.getElementById('q').value=st.q;
-    document.getElementById('xls').addEventListener('click',function(){ if(window.top!==window.self){ var p=new URLSearchParams({v:'detalhe',exportar:'1',q:st.q,base:st.base,sit:st.sit,giro:st.giro,faixa:st.faixa}); window.open(location.pathname+'?'+p.toString(),'_blank'); } else exportar(); });
+    document.getElementById('xls').addEventListener('click',exportar);
   }
   draw();
 }
@@ -134,7 +130,8 @@ function renderCartas(){
     '<div class="bar"><span><b style="color:var(--navy)">'+D.cartas.length+'</b> cartas</span><span>·</span><span><b style="color:var(--navy)">R$ '+brl(tot)+'</b> apurado</span><span>·</span><span><b style="color:var(--navy)">'+Object.keys(comps).length+'</b> meses de competência</span></div>'+
     '<div class="wrap"><table><thead><tr><th>Nº inventário</th><th>Competência</th><th class="n">Valor apurado (R$)</th></tr></thead><tbody>'+
     D.cartas.map(function(c){return '<tr><td>'+esc(c.numero)+'</td><td>'+mmaaaa(c.comp)+'</td><td class="n">'+brl(c.valor)+'</td></tr>';}).join('')+
-    '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+brl(tot)+'</td></tr></tfoot></table></div>';
+    '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+brl(tot)+'</td></tr></tfoot></table></div>'+
+    '<div class="note">Valor apurado do inventário, não do desconto: não se soma aos cartões da página e não muda com os filtros. As cartas 546 e 582 ainda não têm os terminais identificados no ANALITICO.</div>';
 }
 
 /* ---------- Pontos de conferência ---------- */
@@ -149,7 +146,7 @@ function renderConf(){
 }
 
 fetch(API, {cache: 'no-store'}).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-  .then(function(d){ D=d; render(); if(AUTO_EXPORT && VIEW==='detalhe'){ exportar(); } })
+  .then(function(d){ D=d; render(); })
   .catch(function(e){ document.getElementById('app').innerHTML='<div class="load">Não foi possível ler a planilha: '+esc(e.message)+'</div>'; });
 </script>
 </body>
