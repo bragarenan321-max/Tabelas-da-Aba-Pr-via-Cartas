@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Prévia Carta — tabelas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--red:#E31B23;--navy:#1C2A4A;--g1:#F4F6F9;--g2:#E3E7EE;--mut:#5b6680;--ink:#2B3245}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 Roboto,Arial,sans-serif;color:var(--ink);background:#fff}
+.card{border:1px solid var(--g2);border-radius:6px;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+.hd{background:var(--navy);color:#fff;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hd h2{margin:0;font-size:14px;font-weight:500;letter-spacing:.2px}
+.hd small{opacity:.75;font-size:11px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--g2);background:var(--g1);align-items:center}
+input,select,button{font:inherit;font-size:13px;border:1px solid #cfd5df;border-radius:4px;padding:6px 8px;background:#fff;color:var(--ink)}
+input{min-width:200px;flex:1;max-width:280px}
+button{cursor:pointer;background:var(--navy);color:#fff;border-color:var(--navy);font-weight:500}
+button.sec{background:#fff;color:var(--navy)}
+button:disabled{opacity:.4;cursor:default}
+.res{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
+.res b{color:var(--navy)}
+.wrap{flex:1;overflow:auto}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;background:var(--g1);color:var(--navy);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--g2);white-space:nowrap;cursor:pointer;user-select:none}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+th .s{color:var(--red);margin-left:4px}
+td{padding:6px 8px;border-bottom:1px solid #eef1f5;white-space:nowrap}
+td.t{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+th{padding:8px!important}
+tr:hover td{background:#fafbfd}
+tfoot td{font-weight:700;color:var(--navy);background:var(--g1);position:sticky;bottom:0}
+.pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:#e8ecf3;color:var(--navy)}
+.ok{background:#e9f5ec;color:#1d6b35}.dup{background:#fdeaea;color:#a3141a}.inv{background:#eceef3;color:#5b6680}.carta{background:#fff4e0;color:#8a5a00}
+.old{color:var(--red);font-weight:500}
+.pg{display:flex;gap:6px;align-items:center;padding:8px 14px;border-top:1px solid var(--g2);color:var(--mut);font-size:12px}
+.pg span{margin:0 6px}
+.note{padding:8px 14px;color:var(--mut);font-size:11px;border-top:1px solid var(--g2)}
+.load{padding:30px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="card" id="app"><div class="load">Carregando dados da planilha…</div></div>
+
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbzXcWnyjSJoOt3DG43kW2-OJ79AkA48JH1wJ-TUhbdsGqxGH6UxbKmOIXmU5wcFKSDf/exec?formato=json';
+var VIEW = (new URLSearchParams(location.search).get('v') || 'detalhe');
+if (['detalhe','cartas','conf'].indexOf(VIEW) < 0) VIEW = 'detalhe';
+var D = null, st = {q:'', base:'', sit:'', giro:'', faixa:'', sort:'valor', dir:-1, page:0, per:25};
+var brl = function(v){return v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
+var esc = function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+var mmaaaa = function(c){return c ? c.slice(5,7)+'/'+c.slice(0,4) : '';};
+var faixaTxt = function(f){return ({'1. até 1 mês':'Até 1 mês','2. 2 a 3 meses':'2 a 3 meses','3. 4 a 6 meses':'4 a 6 meses','4. 7+ meses':'7+ meses'})[f] || f;};
+var pill = function(s){var c={'ELEGÍVEL':'ok','DUPLICADO':'dup','EM INVENTÁRIO':'inv','JÁ EM CARTA':'carta'}[s]||'';return '<span class="pill '+c+'">'+esc(s)+'</span>';};
+
+
+
+function header(t){return '<div class="hd"><h2>'+t+'</h2><small>Planilha lida em '+esc(D.atualizado)+'</small></div>';}
+
+function render(){
+  if (VIEW==='cartas') return renderCartas();
+  if (VIEW==='conf') return renderConf();
+  renderDetalhe();
+}
+
+/* ---------- Detalhe por terminal ---------- */
+var COLS=[['terminal','Terminal'],['tecnico','Técnico'],['base','Base (desconto)'],['material','Material SAP'],['comp','Mês do desconto'],['situacao','Situação'],['faixa','Tempo parado'],['idade','Meses parado',1],['valor','Valor (R$)',1]];
+function opts(campo){var u={};D.linhas.forEach(function(l){u[l[campo]]=1;});return Object.keys(u).filter(Boolean).sort();}
+function sel(id,rot,campo,fmt){return '<select id="'+id+'"><option value="">'+rot+': todos</option>'+opts(campo).map(function(o){return '<option value="'+esc(o)+'"'+(st[id]===o?' selected':'')+'>'+esc(fmt?fmt(o):o)+'</option>';}).join('')+'</select>';}
+function filtrar(){
+  var q=st.q.toLowerCase();
+  return D.linhas.filter(function(l){
+    if(st.base&&l.base!==st.base)return false;
+    if(st.sit&&l.situacao!==st.sit)return false;
+    if(st.giro&&l.giro!==st.giro)return false;
+    if(st.faixa&&l.faixa!==st.faixa)return false;
+    if(q&&(l.terminal+' '+l.tecnico+' '+l.material).toLowerCase().indexOf(q)<0)return false;
+    return true;
+  }).sort(function(a,b){var x=a[st.sort],y=b[st.sort];if(x===y)return 0;if(x===null)return 1;if(y===null)return -1;return (x>y?1:-1)*st.dir;});
+}
+function renderDetalhe(){
+  var app=document.getElementById('app');
+  if(!document.getElementById('q')){
+    app.innerHTML=header('TERMINAIS DESCONTADOS — DETALHE PARA CONFERÊNCIA')+
+      '<div class="bar"><input id="q" placeholder="Buscar terminal, técnico ou material">'+
+      sel('base','Base','base')+sel('sit','Situação','situacao')+sel('giro','Giro','giro')+sel('faixa','Tempo parado','faixa',faixaTxt)+
+      '<button id="xls">Exportar Excel</button><span class="res" id="res"></span></div>'+
+      '<div class="wrap"><table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody><tfoot><tr id="tf"></tr></tfoot></table></div>'+
+      '<div class="pg"><button class="sec" id="prev">‹ Anterior</button><span id="pgt"></span><button class="sec" id="next">Próxima ›</button>'+
+      '<span style="margin-left:auto">Linhas por página</span><select id="per"><option>25</option><option>50</option><option>100</option></select></div>';
+    document.getElementById('q').addEventListener('input',function(e){st.q=e.target.value;st.page=0;draw();});
+    ['base','sit','giro','faixa'].forEach(function(id){document.getElementById(id).addEventListener('change',function(e){st[id]=e.target.value;st.page=0;draw();});});
+    document.getElementById('per').addEventListener('change',function(e){st.per=+e.target.value;st.page=0;draw();});
+    document.getElementById('prev').addEventListener('click',function(){st.page--;draw();});
+    document.getElementById('next').addEventListener('click',function(){st.page++;draw();});
+    document.getElementById('xls').addEventListener('click',exportar);
+  }
+  draw();
+}
+function draw(){
+  var rows=filtrar(), tot=rows.reduce(function(s,l){return s+l.valor;},0);
+  var pages=Math.max(1,Math.ceil(rows.length/st.per)); st.page=Math.min(Math.max(st.page,0),pages-1);
+  document.getElementById('th').innerHTML=COLS.map(function(c){return '<th data-k="'+c[0]+'" class="'+(c[2]?'n':'')+'">'+c[1]+(st.sort===c[0]?'<span class="s">'+(st.dir>0?'▲':'▼')+'</span>':'')+'</th>';}).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('#th th'),function(th){th.onclick=function(){var k=th.dataset.k;if(st.sort===k)st.dir*=-1;else{st.sort=k;st.dir=(k==='valor'||k==='idade')?-1:1;}draw();};});
+  document.getElementById('tb').innerHTML=rows.slice(st.page*st.per,(st.page+1)*st.per).map(function(l){
+    return '<tr><td>'+esc(l.terminal)+'</td><td class="t" title="'+esc(l.tecnico)+'">'+esc(l.tecnico)+'</td><td>'+esc(l.base)+'</td><td>'+esc(l.material)+'</td><td>'+mmaaaa(l.comp)+'</td><td>'+pill(l.situacao)+'</td><td class="'+(l.faixa==='4. 7+ meses'?'old':'')+'">'+esc(faixaTxt(l.faixa))+'</td><td class="n">'+(l.idade===null?'':l.idade)+'</td><td class="n">'+brl(l.valor)+'</td></tr>';
+  }).join('') || '<tr><td colspan="9" class="load">Nenhum terminal com esses filtros.</td></tr>';
+  document.getElementById('tf').innerHTML='<td colspan="8">Total ('+rows.length.toLocaleString('pt-BR')+' terminais)</td><td class="n">'+brl(tot)+'</td>';
+  document.getElementById('res').innerHTML='<b>'+rows.length.toLocaleString('pt-BR')+'</b> de '+D.linhas.length.toLocaleString('pt-BR')+' terminais · <b>R$ '+brl(tot)+'</b>';
+  document.getElementById('pgt').textContent='Página '+(st.page+1)+' de '+pages;
+  document.getElementById('prev').disabled=st.page===0; document.getElementById('next').disabled=st.page>=pages-1;
+}
+function exportar(){
+  var rows=filtrar().map(function(l){return {'Terminal':l.terminal,'Técnico':l.tecnico,'Base (desconto)':l.base,'Material SAP':l.material,'Mês do desconto':mmaaaa(l.comp),'Giro':l.giro,'Situação':l.situacao,'Tempo parado':faixaTxt(l.faixa),'Meses parado':l.idade,'Valor (R$)':l.valor};});
+  var wb=XLSX.utils.book_new(), ws=XLSX.utils.json_to_sheet(rows);
+  ws['!cols']=[{wch:16},{wch:34},{wch:18},{wch:13},{wch:14},{wch:11},{wch:15},{wch:13},{wch:13},{wch:12}];
+  XLSX.utils.book_append_sheet(wb,ws,'Prévia Carta');
+  try{ XLSX.writeFile(wb,'previa_carta_'+D.atualizado.slice(0,10).split('/').reverse().join('-')+'.xlsx'); }
+  catch(e){ alert('O navegador bloqueou o download aqui dentro do painel. Abra a tabela em tela cheia e exporte de lá.'); }
+}
+
+/* ---------- Histórico de cartas ---------- */
+function renderCartas(){
+  var tot=D.cartas.reduce(function(s,c){return s+c.valor;},0), comps={};D.cartas.forEach(function(c){comps[c.comp]=1;});
+  document.getElementById('app').innerHTML=header('HISTÓRICO DE CARTAS ENVIADAS (ABA INVENTÁRIO)')+
+    '<div class="bar"><span><b style="color:var(--navy)">'+D.cartas.length+'</b> cartas</span><span>·</span><span><b style="color:var(--navy)">R$ '+brl(tot)+'</b> apurado</span><span>·</span><span><b style="color:var(--navy)">'+Object.keys(comps).length+'</b> meses de competência</span></div>'+
+    '<div class="wrap"><table><thead><tr><th>Nº inventário</th><th>Competência</th><th class="n">Valor apurado (R$)</th></tr></thead><tbody>'+
+    D.cartas.map(function(c){return '<tr><td>'+esc(c.numero)+'</td><td>'+mmaaaa(c.comp)+'</td><td class="n">'+brl(c.valor)+'</td></tr>';}).join('')+
+    '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+brl(tot)+'</td></tr></tfoot></table></div>'+
+    '<div class="note">Valor apurado do inventário, não do desconto: não se soma aos cartões da página e não muda com os filtros. As cartas 546 e 582 ainda não têm os terminais identificados no ANALITICO.</div>';
+}
+
+/* ---------- Pontos de conferência ---------- */
+function renderConf(){
+  var acao={'Duplicado':'Confirmar se é desconto em dobro','Já em carta':'Nenhuma: fica fora da carta','Elegível sem base':'Corrigir a base na aba DESCONTO TÉCNICO','Sem identificação ou valor':'Corrigir o serial ou o valor'};
+  var tt=D.conferencia.reduce(function(s,c){return s+c.terminais;},0), tv=D.conferencia.reduce(function(s,c){return s+c.valor;},0);
+  document.getElementById('app').innerHTML=header('PONTOS DE CONFERÊNCIA')+
+    '<div class="wrap"><table><thead><tr><th>Ponto</th><th class="n">Terminais</th><th class="n">Valor (R$)</th><th>Ação</th></tr></thead><tbody>'+
+    D.conferencia.map(function(c){return '<tr><td>'+esc(c.ponto)+'</td><td class="n">'+c.terminais+'</td><td class="n">'+brl(c.valor)+'</td><td>'+esc(acao[c.ponto]||'')+'</td></tr>';}).join('')+
+    '<tr><td>Cartas 546 e 582 sem terminais no ANALITICO</td><td class="n">—</td><td class="n">—</td><td>Pedir a lista de terminais ao superior</td></tr>'+
+    '</tbody><tfoot><tr><td>Total</td><td class="n">'+tt+'</td><td class="n">'+brl(tv)+'</td><td></td></tr></tfoot></table></div>';
+}
+
+fetch(API, {cache: 'no-store'}).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+  .then(function(d){ D=d; render(); })
+  .catch(function(e){ document.getElementById('app').innerHTML='<div class="load">Não foi possível ler a planilha: '+esc(e.message)+'</div>'; });
+</script>
+</body>
+</html>
