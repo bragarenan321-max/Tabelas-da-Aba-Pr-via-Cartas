@@ -39,6 +39,8 @@ tfoot td{font-weight:700;color:var(--navy);background:var(--g1);position:sticky;
 .pg span{margin:0 6px}
 .note{padding:8px 14px;color:var(--mut);font-size:11px;border-top:1px solid var(--g2)}
 .load{padding:30px;color:var(--mut)}
+td.w{white-space:normal;min-width:170px;line-height:1.25}
+.conf td{padding:6px 8px}
 </style>
 </head>
 <body>
@@ -138,8 +140,8 @@ function renderConf(){
   var tt=D.conferencia.reduce(function(s,c){return s+c.terminais;},0), tv=D.conferencia.reduce(function(s,c){return s+c.valor;},0);
   document.getElementById('app').innerHTML=header('PONTOS DE CONFERÊNCIA')+
     '<div class="wrap"><table><thead><tr><th>Ponto</th><th class="n">Terminais</th><th class="n">Valor (R$)</th><th>Ação</th></tr></thead><tbody>'+
-    D.conferencia.map(function(c){return '<tr><td>'+esc(c.ponto)+'</td><td class="n">'+c.terminais+'</td><td class="n">'+brl(c.valor)+'</td><td>'+esc(acao[c.ponto]||'')+'</td></tr>';}).join('')+
-    '<tr><td>Cartas 546 e 582 sem terminais no ANALITICO</td><td class="n">—</td><td class="n">—</td><td>Pedir a lista de terminais ao superior</td></tr>'+
+    D.conferencia.map(function(c){return '<tr><td>'+esc(c.ponto)+'</td><td class="n">'+c.terminais+'</td><td class="n">'+brl(c.valor)+'</td><td class="w">'+esc(acao[c.ponto]||'')+'</td></tr>';}).join('')+
+    '<tr><td class="w">Cartas 546 e 582 sem terminais no ANALITICO</td><td class="n">—</td><td class="n">—</td><td class="w">Pedir a lista de terminais ao superior</td></tr>'+
     '</tbody><tfoot><tr><td>Total</td><td class="n">'+tt+'</td><td class="n">'+brl(tv)+'</td><td></td></tr></tfoot></table></div>';
 }
 
