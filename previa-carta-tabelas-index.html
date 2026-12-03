@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{--red:#E31B23;--navy:#1C2A4A;--g1:#F4F6F9;--g2:#E3E7EE;--mut:#5b6680;--ink:#2B3245}
 *{box-sizing:border-box}
@@ -51,6 +50,8 @@ var API = 'https://script.google.com/macros/s/AKfycbzXcWnyjSJoOt3DG43kW2-OJ79AkA
 var VIEW = (new URLSearchParams(location.search).get('v') || 'detalhe');
 if (['detalhe','cartas','conf'].indexOf(VIEW) < 0) VIEW = 'detalhe';
 var D = null, st = {q:'', base:'', sit:'', giro:'', faixa:'', sort:'valor', dir:-1, page:0, per:25};
+var QS = new URLSearchParams(location.search);
+['q','base','sit','giro','faixa'].forEach(function(k){ if(QS.get(k)) st[k]=QS.get(k); });
 var brl = function(v){return v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
 var esc = function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 var mmaaaa = function(c){return c ? c.slice(5,7)+'/'+c.slice(0,4) : '';};
@@ -88,7 +89,7 @@ function renderDetalhe(){
     app.innerHTML=header('TERMINAIS DESCONTADOS — DETALHE PARA CONFERÊNCIA')+
       '<div class="bar"><input id="q" placeholder="Buscar terminal, técnico ou material">'+
       sel('base','Base','base')+sel('sit','Situação','situacao')+sel('giro','Giro','giro')+sel('faixa','Tempo parado','faixa',faixaTxt)+
-      '<button id="xls">Exportar Excel</button><span class="res" id="res"></span></div>'+
+      '<span class="res" id="res"></span></div>'+
       '<div class="wrap"><table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody><tfoot><tr id="tf"></tr></tfoot></table></div>'+
       '<div class="pg"><button class="sec" id="prev">‹ Anterior</button><span id="pgt"></span><button class="sec" id="next">Próxima ›</button>'+
       '<span style="margin-left:auto">Linhas por página</span><select id="per"><option>25</option><option>50</option><option>100</option></select></div>';
@@ -97,7 +98,7 @@ function renderDetalhe(){
     document.getElementById('per').addEventListener('change',function(e){st.per=+e.target.value;st.page=0;draw();});
     document.getElementById('prev').addEventListener('click',function(){st.page--;draw();});
     document.getElementById('next').addEventListener('click',function(){st.page++;draw();});
-    document.getElementById('xls').addEventListener('click',exportar);
+    document.getElementById('q').value=st.q;
   }
   draw();
 }
@@ -114,14 +115,6 @@ function draw(){
   document.getElementById('pgt').textContent='Página '+(st.page+1)+' de '+pages;
   document.getElementById('prev').disabled=st.page===0; document.getElementById('next').disabled=st.page>=pages-1;
 }
-function exportar(){
-  var rows=filtrar().map(function(l){return {'Terminal':l.terminal,'Técnico':l.tecnico,'Base (desconto)':l.base,'Material SAP':l.material,'Mês do desconto':mmaaaa(l.comp),'Giro':l.giro,'Situação':l.situacao,'Tempo parado':faixaTxt(l.faixa),'Meses parado':l.idade,'Valor (R$)':l.valor};});
-  var wb=XLSX.utils.book_new(), ws=XLSX.utils.json_to_sheet(rows);
-  ws['!cols']=[{wch:16},{wch:34},{wch:18},{wch:13},{wch:14},{wch:11},{wch:15},{wch:13},{wch:13},{wch:12}];
-  XLSX.utils.book_append_sheet(wb,ws,'Prévia Carta');
-  try{ XLSX.writeFile(wb,'previa_carta_'+D.atualizado.slice(0,10).split('/').reverse().join('-')+'.xlsx'); }
-  catch(e){ alert('O navegador bloqueou o download aqui dentro do painel. Abra a tabela em tela cheia e exporte de lá.'); }
-}
 
 /* ---------- Histórico de cartas ---------- */
 function renderCartas(){
@@ -130,8 +123,7 @@ function renderCartas(){
     '<div class="bar"><span><b style="color:var(--navy)">'+D.cartas.length+'</b> cartas</span><span>·</span><span><b style="color:var(--navy)">R$ '+brl(tot)+'</b> apurado</span><span>·</span><span><b style="color:var(--navy)">'+Object.keys(comps).length+'</b> meses de competência</span></div>'+
     '<div class="wrap"><table><thead><tr><th>Nº inventário</th><th>Competência</th><th class="n">Valor apurado (R$)</th></tr></thead><tbody>'+
     D.cartas.map(function(c){return '<tr><td>'+esc(c.numero)+'</td><td>'+mmaaaa(c.comp)+'</td><td class="n">'+brl(c.valor)+'</td></tr>';}).join('')+
-    '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+brl(tot)+'</td></tr></tfoot></table></div>'+
-    '<div class="note">Valor apurado do inventário, não do desconto: não se soma aos cartões da página e não muda com os filtros. As cartas 546 e 582 ainda não têm os terminais identificados no ANALITICO.</div>';
+    '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+brl(tot)+'</td></tr></tfoot></table></div>';
 }
 
 /* ---------- Pontos de conferência ---------- */
