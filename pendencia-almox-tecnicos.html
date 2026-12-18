@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 <head>
 <title>Pendência Almox — conta do técnico</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -62,7 +62,7 @@ var brl = function(v){return v.toLocaleString('pt-BR',{minimumFractionDigits:2,m
 var esc = function(s){return String(s==null||s===''?'-':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 var $ = function(i){return document.getElementById(i);};
 
-function opts(campo){var u={};L.forEach(function(l){if(l[campo])u[l[campo]]=1;});return Object.keys(u).sort();}
+function opts(campo){var u={};L.forEach(function(l){if(l[campo])u[l[campo]]=1;});return Object.keys(u).sort(function(a,b){return a.localeCompare(b,"pt-BR");});}
 function sel(id,rot,campo,lista){return '<select id="'+id+'"><option value="">'+rot+': todos</option>'+(lista||opts(campo)).map(function(o){return '<option value="'+esc(o)+'"'+(st[id]===o?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>';}
 
 function filtrar(){
