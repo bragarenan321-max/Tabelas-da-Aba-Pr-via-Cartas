@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<title>Pendência Almox — conta do técnico</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--red:#E31B23;--navy:#1C2A4A;--gray:#8A94A8;--g1:#F4F6F9;--g2:#E3E7EE;--mut:#5b6680;--ink:#2B3245}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 Roboto,Arial,sans-serif;color:var(--ink);background:#fff}
+.card{border:1px solid var(--g2);border-radius:6px;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+.hd{background:var(--navy);color:#fff;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hd h2{margin:0;font-size:14px;font-weight:500;letter-spacing:.2px}
+.hd small{opacity:.75;font-size:11px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--g2);background:var(--g1);align-items:center}
+input,select,button{font:inherit;font-size:13px;border:1px solid #cfd5df;border-radius:4px;padding:6px 8px;background:#fff;color:var(--ink)}
+input{min-width:180px;flex:1;max-width:240px}
+button{cursor:pointer;background:var(--navy);color:#fff;border-color:var(--navy);font-weight:500}
+button.sec{background:#fff;color:var(--navy)}
+button:disabled{opacity:.4;cursor:default}
+.res{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
+.res b{color:var(--navy)}
+.wrap{flex:1;overflow:auto}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;background:var(--g1);color:var(--navy);font-weight:500;text-align:left;padding:8px;border-bottom:1px solid var(--g2);white-space:nowrap;cursor:pointer;user-select:none}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+th .s{color:var(--red);margin-left:4px}
+td{padding:6px 8px;border-bottom:1px solid #eef1f5;white-space:nowrap}
+td.t{max-width:230px;overflow:hidden;text-overflow:ellipsis}
+tr.tec:hover td{background:#fafbfd;cursor:pointer}
+tfoot td{font-weight:700;color:var(--navy);background:var(--g1);position:sticky;bottom:0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.U{background:var(--red)}.PR{background:var(--navy)}.P{background:var(--gray)}
+.pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;color:#fff}
+td.urg{color:var(--navy);font-weight:700}
+tr.det>td{background:#fafbfd;padding:4px 8px 10px 26px}
+tr.det table th{position:static;background:#fff;font-size:12px}
+tr.det table td{font-size:12px;padding:4px 8px}
+.pg{display:flex;gap:6px;align-items:center;padding:8px 14px;border-top:1px solid var(--g2);color:var(--mut);font-size:12px}
+.pg span{margin:0 6px}
+.load{padding:30px;color:var(--mut)}
+.kp{display:inline-flex;align-items:center;gap:6px;color:var(--navy);font-size:12px}
+.kp b{font-size:13px}
+</style>
+</head>
+<body>
+<div class="card" id="app"><div class="load">Carregando dados da planilha…</div></div>
+
+<script>
+/* Fonte: Apps Script da planilha "PAINEL - PENDÊNCIA ALMOX" (aba PENDENCIA_ALMOX).
+   Mostra só STATUS Retirado e Com técnico. Dias = hoje − DATA ALTERAÇÃO.
+   Farol: Passivo < 70% do limite · Prioridade de 70% até o limite · Urgente > limite. */
+var API = 'https://script.google.com/macros/s/AKfycbyMQ3ktnq-MCnIMv23mNAXN1NbYmbxkULnVlNEJxPi_JwEfP3a46OY2wIlM6o0g-d4/exec';
+var D = null, L = [], aberto = {};
+var st = {q:'', ger:'', coo:'', base:'', farol:'', status:'', sort:'U', dir:-1, page:0, per:25};
+var QS = new URLSearchParams(location.search);
+['q','ger','coo','base','farol','status'].forEach(function(k){ if(QS.get(k)) st[k]=QS.get(k); });
+var CL = {URGENTE:'U', PRIORIDADE:'PR', PASSIVO:'P'};
+var nf = function(n){return n.toLocaleString('pt-BR');};
+var brl = function(v){return v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
+var esc = function(s){return String(s==null||s===''?'-':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+var $ = function(i){return document.getElementById(i);};
+
+function opts(campo){var u={};L.forEach(function(l){if(l[campo])u[l[campo]]=1;});return Object.keys(u).sort(function(a,b){return a.localeCompare(b,"pt-BR");});}
+function sel(id,rot,campo,lista){return '<select id="'+id+'"><option value="">'+rot+': todos</option>'+(lista||opts(campo)).map(function(o){return '<option value="'+esc(o)+'"'+(st[id]===o?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>';}
+
+function filtrar(){
+  var q=st.q.toUpperCase();
+  return L.filter(function(l){
+    if(st.ger&&l.ger!==st.ger)return false;
+    if(st.coo&&l.coo!==st.coo)return false;
+    if(st.base&&l.base!==st.base)return false;
+    if(st.farol&&l.farol!==st.farol)return false;
+    if(st.status&&l.st!==st.status)return false;
+    if(q&&(l.tec+' '+l.end).toUpperCase().indexOf(q)<0)return false;
+    return true;
+  });
+}
+function agrupar(F){
+  var T={};
+  F.forEach(function(l){
+    var t=T[l.tec]||(T[l.tec]={tec:l.tec,base:l.base,coo:l.coo,ger:l.ger,ret:0,ct:0,U:0,PR:0,P:0,max:0,val:0,itens:[]});
+    t[l.st==='Retirado'?'ret':'ct']++; t[CL[l.farol]]++; t.max=Math.max(t.max,l.dias); t.val+=l.val; t.itens.push(l);
+  });
+  return Object.keys(T).map(function(k){return T[k];}).sort(function(a,b){
+    var x=a[st.sort],y=b[st.sort]; var r=(x>y?1:x<y?-1:0)*st.dir; return r||b.U-a.U||b.max-a.max;});
+}
+
+var COLS=[['tec','Técnico'],['base','Base'],['coo','Coordenador'],['ret','Retirado',1],['ct','Com técnico',1],['U','Urgente',1],['PR','Prioridade',1],['P','Passivo',1],['max','Maior nº de dias',1],['val','Valor (R$)',1]];
+
+function montar(){
+  $('app').innerHTML='<div class="hd"><h2>PENDÊNCIA NA CONTA DO TÉCNICO</h2><small>Base de '+esc(D.dataBase)+' · dias contados até hoje</small></div>'+
+    '<div class="bar"><input id="q" placeholder="Buscar técnico ou endereçável">'+
+    sel('ger','Gerência','ger')+sel('coo','Coordenador','coo')+sel('base','Base','base')+
+    sel('status','Status',null,['Retirado','Com técnico'])+sel('farol','Farol',null,['URGENTE','PRIORIDADE','PASSIVO'])+
+    '<button id="exp">Exportar CSV</button><span class="res" id="res"></span></div>'+
+    '<div class="wrap"><table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody><tfoot><tr id="tf"></tr></tfoot></table></div>'+
+    '<div class="pg"><button class="sec" id="prev">‹ Anterior</button><span id="pgt"></span><button class="sec" id="next">Próxima ›</button>'+
+    '<span class="kp" style="margin-left:18px"><span class="dot U"></span>Urgente</span><span class="kp"><span class="dot PR"></span>Prioridade</span><span class="kp"><span class="dot P"></span>Passivo</span>'+
+    '<span style="margin-left:auto">Técnicos por página</span><select id="per"><option>25</option><option>50</option><option>100</option></select></div>';
+  $('q').value=st.q;
+  $('q').addEventListener('input',function(e){st.q=e.target.value;st.page=0;draw();});
+  ['ger','coo','base','status','farol'].forEach(function(id){$(id).addEventListener('change',function(e){st[id]=e.target.value;st.page=0;draw();});});
+  $('per').addEventListener('change',function(e){st.per=+e.target.value;st.page=0;draw();});
+  $('prev').addEventListener('click',function(){st.page--;draw();});
+  $('next').addEventListener('click',function(){st.page++;draw();});
+  $('exp').addEventListener('click',exportar);
+  $('tb').addEventListener('click',function(e){var tr=e.target.closest('tr.tec');if(!tr)return;var t=tr.getAttribute('data-t');aberto[t]=!aberto[t];draw();});
+  draw();
+}
+
+function draw(){
+  var F=filtrar(), rows=agrupar(F), k={U:0,PR:0,P:0,ret:0,ct:0,val:0};
+  rows.forEach(function(t){k.U+=t.U;k.PR+=t.PR;k.P+=t.P;k.ret+=t.ret;k.ct+=t.ct;k.val+=t.val;});
+  var pages=Math.max(1,Math.ceil(rows.length/st.per)); st.page=Math.min(Math.max(st.page,0),pages-1);
+  $('th').innerHTML=COLS.map(function(c){return '<th data-k="'+c[0]+'" class="'+(c[2]?'n':'')+'">'+c[1]+(st.sort===c[0]?'<span class="s">'+(st.dir>0?'▲':'▼')+'</span>':'')+'</th>';}).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('#th th'),function(th){th.onclick=function(){var c=th.dataset.k;if(st.sort===c)st.dir*=-1;else{st.sort=c;st.dir=(c==='tec'||c==='base'||c==='coo')?1:-1;}draw();};});
+  $('tb').innerHTML=rows.slice(st.page*st.per,(st.page+1)*st.per).map(function(t){
+    var cor=t.U?'U':t.PR?'PR':'P';
+    var h='<tr class="tec" data-t="'+esc(t.tec)+'"><td class="t" title="'+esc(t.tec)+'"><span class="dot '+cor+'"></span>'+esc(t.tec)+'</td><td>'+esc(t.base)+'</td><td class="t">'+esc(t.coo)+'</td>'+
+      '<td class="n">'+nf(t.ret)+'</td><td class="n">'+nf(t.ct)+'</td><td class="n urg">'+nf(t.U)+'</td><td class="n">'+nf(t.PR)+'</td><td class="n">'+nf(t.P)+'</td><td class="n">'+nf(t.max)+'</td><td class="n">'+brl(t.val)+'</td></tr>';
+    if(aberto[t.tec]){
+      h+='<tr class="det"><td colspan="10"><table><tr><th>Status</th><th>Endereçável</th><th>Tipo</th><th>Modelo</th><th>Data alteração</th><th class="n">Dias</th><th class="n">Limite</th><th>Farol</th><th class="n">Valor (R$)</th><th>Estado Atlas</th></tr>'+
+        t.itens.slice().sort(function(a,b){return b.dias-a.dias;}).map(function(l){
+          return '<tr><td>'+esc(l.st)+'</td><td>'+esc(l.end)+'</td><td>'+esc(l.tipo)+'</td><td>'+esc(l.mod)+'</td><td>'+esc(l.data)+'</td><td class="n">'+l.dias+'</td><td class="n">'+l.lim+'</td><td><span class="pill '+CL[l.farol]+'">'+l.farol+'</span></td><td class="n">'+brl(l.val)+'</td><td>'+esc(l.atlas)+'</td></tr>';
+        }).join('')+'</table></td></tr>';
+    }
+    return h;
+  }).join('') || '<tr><td colspan="10" class="load">Nenhum técnico com esses filtros.</td></tr>';
+  $('tf').innerHTML='<td colspan="3">Total ('+nf(rows.length)+' técnicos)</td><td class="n">'+nf(k.ret)+'</td><td class="n">'+nf(k.ct)+'</td><td class="n">'+nf(k.U)+'</td><td class="n">'+nf(k.PR)+'</td><td class="n">'+nf(k.P)+'</td><td></td><td class="n">'+brl(k.val)+'</td>';
+  $('res').innerHTML='<b>'+nf(F.length)+'</b> equipamentos · <b>R$ '+brl(k.val)+'</b>';
+  $('pgt').textContent='Página '+(st.page+1)+' de '+pages;
+  $('prev').disabled=st.page===0; $('next').disabled=st.page>=pages-1;
+}
+
+function exportar(){
+  var F=filtrar().slice().sort(function(a,b){return a.tec<b.tec?-1:a.tec>b.tec?1:b.dias-a.dias;});
+  var cab=['TÉCNICO','STATUS','ENDEREÇÁVEL','TIPO','MODELO','BASE OPERACIONAL','BASE CONNECT','GERÊNCIA','COORDENADOR','DATA ALTERAÇÃO','DIAS','LIMITE','FAROL','VALOR','ESTADO ATLAS'];
+  var q=function(x){return '"'+String(x==null?'':x).replace(/"/g,'""')+'"';};
+  var csv=[cab.map(q).join(';')].concat(F.map(function(l){return [l.tec,l.st,l.end,l.tipo,l.mod,l.base,l.basec,l.ger,l.coo,l.data,l.dias,l.lim,l.farol,l.val.toFixed(2).replace('.',','),l.atlas].map(q).join(';');})).join('\r\n');
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+  a.download='pendencia_tecnicos.csv'; document.body.appendChild(a); a.click(); a.remove();
+}
+
+fetch(API+'?fmt=json',{cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+  .then(function(d){ D=d; L=d.linhas; montar(); })
+  .catch(function(e){ $('app').innerHTML='<div class="load">Não foi possível ler a planilha: '+esc(e.message)+'</div>'; });
+</script>
+</body>
+</html>
